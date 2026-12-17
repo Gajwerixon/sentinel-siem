@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, status
+
+from app.schemas.event import SecurityEvent
 
 # Utworzenie instacji aplikacji
 app = FastAPI(
@@ -13,4 +15,11 @@ def healthy_check():
     return {
         "status": "online",
         "service": "sentinel-siem-api",
+    }
+
+@app.post("/api/vi/events", status_code=status.HTTP_201_CREATED)
+def receive_event(event: SecurityEvent):
+    return {
+        "message": "Event received successfully",
+        "event": event.model_dump(mode="json"),
     }
