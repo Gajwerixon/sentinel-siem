@@ -5,6 +5,9 @@ services:
     container_name: sentinel-db
     restart: unless-stopped
 
+    ports:
+      - "127.0.0.1:5432:5432"
+
     environment:
       POSTGRES_DB: sentinel
       POSTGRES_USER: sentinel
