@@ -1,4 +1,4 @@
-from app.models import SecurityEvent
+from app.models import SecurityEvent, Alert
 from app.database.connection import engine
 from app.database.base import Base
 
