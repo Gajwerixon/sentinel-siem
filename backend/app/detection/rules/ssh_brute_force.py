@@ -5,6 +5,17 @@ from datetime import datetime, timedelta, timezone
 FAILED_LOGIN_THRESHOLD = 5
 TIME_WINDOW_SECONDS = 60
 
+
+def normalize_timestamp(timestamp: datetime) -> datetime:
+    """
+    Normalize timestamp to UTC timezone
+    """
+    if timestamp.tzinfo is None:
+        return timestamp.replace(tzinfo=timezone.utc)
+
+    return timestamp.astimezone(timezone.utc)
+
+
 def detect_ssh_brute_force(events: list[dict]) -> list[dict]:
     """
     Get the list of events from database.
@@ -25,9 +36,17 @@ def detect_ssh_brute_force(events: list[dict]) -> list[dict]:
 
     for source_ip, ip_events in events_by_ip.items():
 
+        normalized_events = [
+            {
+                **event,
+                "timestamp": normalize_timestamp(event["timestamp"])
+            }
+            for event in ip_events
+        ]
+
         # Chronogicaly sort the events
         sorted_events = sorted(
-            ip_events,
+            normalized_events,
             key=lambda event: event["timestamp"]
         )
 
