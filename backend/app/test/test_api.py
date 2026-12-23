@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.database.base import Base
 from app.database.connection import get_db
-from app.models import SecurityEvent
+from app.models import SecurityEvent, Alert
 
 
 @pytest.fixture
@@ -98,5 +98,40 @@ def test_receive_event_invalid_severity(client, test_db):
     try:
         saved_events = db.query(SecurityEvent).count()
         assert saved_events == 0
+    finally:
+        db.close()
+
+
+def test_detect_ssh_brute_force(client, test_db):
+    payload = {
+        "event_type": "ssh_failed_login",
+        "source_ip": "192.168.1.100",
+        "username": "admin",
+        "hostname": "linux-server",
+        "severity": "high",
+        "raw_log": "Failed password for admin",
+    }
+
+    # Wysyłamy 5 nieudanych logowań z tego samego IP
+    for _ in range(5):
+        response = client.post("/api/v1/events", json=payload)
+        assert response.status_code == 201
+
+    # Sprawdzamy, czy alert został zapisany w bazie
+    db = test_db()
+
+    try:
+        alerts = db.query(Alert).all()
+
+        assert len(alerts) == 1
+
+        alert = alerts[0]
+
+        assert alert.alert_type == "ssh_brute_force"
+        assert alert.source_ip == "192.168.1.100"
+        assert alert.severity == "high"
+        assert alert.event_count >= 5
+        assert alert.status == "open"
+
     finally:
         db.close()
