@@ -135,3 +135,45 @@ def test_detect_ssh_brute_force(client, test_db):
 
     finally:
         db.close()
+
+
+def test_update_alert_status(client, test_db):
+    db = test_db()
+
+    try:
+        alert = Alert(
+            alert_type="ssh_brute_force",
+            source_ip="192.168.1.100",
+            severity="high",
+            description="Multiple failed SSH login attempts",
+            event_count=5,
+            status="open"
+        )
+
+        db.add(alert)
+        db.commit()
+        db.refresh(alert)
+
+        response = client.patch(
+            f"/api/v1/alerts/{alert.id}",
+            json={"status": "acknowledged"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "acknowledged"
+
+        db.refresh(alert)
+        assert alert.status == "acknowledged"
+
+    finally:
+        db.close()
+
+
+def test_update_nonexistent_alert(client):
+    response = client.patch(
+        "/api/v1/alerts/999",
+        json={"status": "acknowledged"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Alert not found"

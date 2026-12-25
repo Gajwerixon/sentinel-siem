@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, status, Depends
+from fastapi import FastAPI, status, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.models import SecurityEvent, Alert
 from app.schemas.event import SecurityEvent as SecurityEventSchema
+from app.schemas.alert import AlertUpdate, AlertResponse
 from app.detection.engine import DetectionEngine
 
 # Create FastAPI application
@@ -152,3 +153,33 @@ def receive_event(
             for alert in saved_alerts
         ]
     }
+
+# Update alerts status bu using HTTP PATCH 
+@app.patch("/api/v1/alerts/{alert_id}", response_model=AlertResponse)
+def update_alert(
+    alert_id: int,
+    alert_data: AlertUpdate,
+    db: Session = Depends(get_db)
+):
+    # Find alert in database
+    alert = (
+        db.query(Alert)
+        .filter(Alert.id == alert_id)
+        .first()
+    )
+
+    # Check if alert exists
+    if alert is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Alert not found"
+        )
+
+    # Update alert status
+    alert.status = alert_data.status
+
+    # Save changes
+    db.commit()
+    db.refresh(alert)
+
+    return alert

@@ -32,3 +32,9 @@ class AlertResponse(Alert):
         extra="forbid",
         from_attributes=True
     )
+
+
+class AlertUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["open", "acknowledged", "resolved"]
