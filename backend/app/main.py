@@ -183,3 +183,12 @@ def update_alert(
     db.refresh(alert)
 
     return alert
+
+# Get list of all alerts in desc order
+@app.get("/api/v1/alerts", response_model=list[AlertResponse])
+def get_alerts_list(db: Session = Depends(get_db)):
+    return (
+        db.query(Alert)
+        .order_by(Alert.created_at.desc())
+        .all()
+    )

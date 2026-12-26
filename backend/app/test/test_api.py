@@ -177,3 +177,33 @@ def test_update_nonexistent_alert(client):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Alert not found"
+
+
+def test_get_alerts_list(client, test_db):
+    db = test_db()
+
+    alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.1.100",
+        severity="high",
+        description="SSH brute force detected",
+        event_count=5,
+        status="open"
+    )
+
+    db.add(alert)
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["alert_type"] == "ssh_brute_force"
+    assert data[0]["source_ip"] == "192.168.1.100"
+    assert data[0]["severity"] == "high"
+    assert data[0]["event_count"] == 5
+    assert data[0]["status"] == "open"
