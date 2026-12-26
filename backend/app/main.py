@@ -192,3 +192,20 @@ def get_alerts_list(db: Session = Depends(get_db)):
         .order_by(Alert.created_at.desc())
         .all()
     )
+
+# Get one alert by id
+@app.get("/api/v1/alerts/{alert_id}", response_model=AlertResponse)
+def get_alert_by_id(alert_id: int, db: Session = Depends(get_db)):
+    alert = (
+        db.query(Alert)
+        .filter(Alert.id == alert_id)
+        .first()
+    )
+
+    if alert is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Alert not found"
+        )
+
+    return alert
