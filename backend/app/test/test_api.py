@@ -50,6 +50,7 @@ def client(test_db):
 
     app.dependency_overrides.clear()
 
+
 def test_receive_event_success(client, test_db):
     payload = {
         "event_type": "ssh_failed_login",
@@ -247,3 +248,172 @@ def test_get_nonexistent_alert(client):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Alert not found"
+
+
+def test_get_alerts_by_status(test_db, client):
+    db = test_db()
+
+    open_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.1",
+        severity="high",
+        description="SSH brute force detected",
+        event_count=5,
+        status="open"
+    )
+
+    resolved_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.2",
+        severity="high",
+        description="SSH brute force detected",
+        event_count=6,
+        status="resolved"
+    )
+
+    db.add_all([open_alert, resolved_alert])
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?status=open")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["status"] == "open"
+    assert data[0]["source_ip"] == "192.168.100.1"    
+
+
+def test_get_alerts_by_severity(client, test_db):
+    db = test_db()
+
+    high_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.1",
+        severity="high",
+        description="SSH brute force detected",
+        event_count=5,
+        status="open"
+    )
+
+    critical_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.2",
+        severity="critical",
+        description="Critical security event",
+        event_count=10,
+        status="open"
+    )
+
+    low_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.3",
+        severity="low",
+        description="Low severity event",
+        event_count=2,
+        status="resolved"
+    )
+
+    db.add_all([high_alert, critical_alert, low_alert])
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?severity=high")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["severity"] == "high"
+    assert data[0]["source_ip"] == "192.168.100.1"
+
+
+def test_get_alerts_by_source_ip(client, test_db):
+    db = test_db()
+
+    first_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.1",
+        severity="critical",
+        description="Critical SSH brute force",
+        event_count=10,
+        status="open"
+    )
+
+    second_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.2",
+        severity="critical",
+        description="Critical SSH brute force",
+        event_count=10,
+        status="open"
+    )
+
+    db.add_all([first_alert, second_alert])
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?source_ip=192.168.100.1")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["source_ip"] == "192.168.100.1"
+
+
+def test_get_alerts_by_status_and_severity(client, test_db):
+    db = test_db()
+
+    matching_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.1",
+        severity="high",
+        description="SSH brute force detected",
+        event_count=5,
+        status="open"
+    )
+
+    wrong_status_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.2",
+        severity="high",
+        description="Resolved SSH brute force",
+        event_count=6,
+        status="resolved"
+    )
+
+    wrong_severity_alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.3",
+        severity="critical",
+        description="Critical SSH brute force",
+        event_count=10,
+        status="open"
+    )
+
+    db.add_all([
+        matching_alert,
+        wrong_status_alert,
+        wrong_severity_alert
+    ])
+
+    db.commit()
+    db.close()
+
+    response = client.get(
+        "/api/v1/alerts?status=open&severity=high"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 1
+    assert data[0]["status"] == "open"
+    assert data[0]["severity"] == "high"
+    assert data[0]["source_ip"] == "192.168.100.1"

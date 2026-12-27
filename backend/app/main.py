@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, status, Depends, HTTPException
+from fastapi import FastAPI, status, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -154,6 +154,7 @@ def receive_event(
         ]
     }
 
+
 # Update alerts status bu using HTTP PATCH 
 @app.patch("/api/v1/alerts/{alert_id}", response_model=AlertResponse)
 def update_alert(
@@ -184,14 +185,32 @@ def update_alert(
 
     return alert
 
+
 # Get list of all alerts in desc order
 @app.get("/api/v1/alerts", response_model=list[AlertResponse])
-def get_alerts_list(db: Session = Depends(get_db)):
+def get_alerts_list(
+    alert_status: str | None = Query(default=None, alias="status"),
+    severity: str | None = Query(default=None),
+    source_ip: str | None = Query(default=None),
+    db: Session = Depends(get_db)
+):
+    query = db.query(Alert)
+
+    if alert_status is not None:
+        query = query.filter(Alert.status == alert_status)
+
+    if severity is not None:
+        query = query.filter(Alert.severity == severity)
+
+    if source_ip is not None:
+        query = query.filter(Alert.source_ip == source_ip)
+
     return (
-        db.query(Alert)
+        query
         .order_by(Alert.created_at.desc())
         .all()
     )
+
 
 # Get one alert by id
 @app.get("/api/v1/alerts/{alert_id}", response_model=AlertResponse)
