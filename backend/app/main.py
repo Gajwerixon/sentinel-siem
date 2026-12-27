@@ -3,6 +3,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, status, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from ipaddress import IPv4Address, IPv6Address
+from typing import Literal
+
 from app.database.connection import get_db
 from app.models import SecurityEvent, Alert
 from app.schemas.event import SecurityEvent as SecurityEventSchema
@@ -189,9 +192,9 @@ def update_alert(
 # Get list of all alerts in desc order
 @app.get("/api/v1/alerts", response_model=list[AlertResponse])
 def get_alerts_list(
-    alert_status: str | None = Query(default=None, alias="status"),
-    severity: str | None = Query(default=None),
-    source_ip: str | None = Query(default=None),
+    alert_status: Literal["open", "acknowledged", "resolved"] | None = Query(default=None, alias="status"),
+    severity: Literal["low", "medium", "high", "critical"] | None = Query(default=None),
+    source_ip: IPv4Address | IPv6Address | None = Query(default=None),
     db: Session = Depends(get_db)
 ):
     query = db.query(Alert)
@@ -203,7 +206,7 @@ def get_alerts_list(
         query = query.filter(Alert.severity == severity)
 
     if source_ip is not None:
-        query = query.filter(Alert.source_ip == source_ip)
+        query = query.filter(Alert.source_ip == str(source_ip))
 
     return (
         query

@@ -417,3 +417,23 @@ def test_get_alerts_by_status_and_severity(client, test_db):
     assert data[0]["status"] == "open"
     assert data[0]["severity"] == "high"
     assert data[0]["source_ip"] == "192.168.100.1"
+
+
+def test_get_alerts_invalid_status(client):
+    response = client.get("/api/v1/alerts?status=unknown")
+
+    assert response.status_code == 422
+
+
+def test_get_alerts_invalid_severity(client):
+    response = client.get("/api/v1/alerts?severity=extreme")
+
+    assert response.status_code == 422
+
+
+def test_get_alerts_invalid_source_ip(client):
+    response = client.get(
+        "/api/v1/alerts?source_ip=999.999.999.999"
+    )
+
+    assert response.status_code == 422
