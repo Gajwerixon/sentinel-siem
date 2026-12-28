@@ -202,12 +202,13 @@ def test_get_alerts_list(client, test_db):
 
     data = response.json()
 
-    assert len(data) == 1
-    assert data[0]["alert_type"] == "ssh_brute_force"
-    assert data[0]["source_ip"] == "192.168.1.100"
-    assert data[0]["severity"] == "high"
-    assert data[0]["event_count"] == 5
-    assert data[0]["status"] == "open"
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["items"][0]["alert_type"] == "ssh_brute_force"
+    assert data["items"][0]["source_ip"] == "192.168.1.100"
+    assert data["items"][0]["severity"] == "high"
+    assert data["items"][0]["event_count"] == 5
+    assert data["items"][0]["status"] == "open"
 
 
 def test_get_alert_by_id(client, test_db):
@@ -281,9 +282,10 @@ def test_get_alerts_by_status(test_db, client):
 
     data = response.json()
 
-    assert len(data) == 1
-    assert data[0]["status"] == "open"
-    assert data[0]["source_ip"] == "192.168.100.1"    
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["items"][0]["status"] == "open"
+    assert data["items"][0]["source_ip"] == "192.168.100.1"    
 
 
 def test_get_alerts_by_severity(client, test_db):
@@ -326,9 +328,10 @@ def test_get_alerts_by_severity(client, test_db):
 
     data = response.json()
 
-    assert len(data) == 1
-    assert data[0]["severity"] == "high"
-    assert data[0]["source_ip"] == "192.168.100.1"
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["items"][0]["severity"] == "high"
+    assert data["items"][0]["source_ip"] == "192.168.100.1"
 
 
 def test_get_alerts_by_source_ip(client, test_db):
@@ -362,8 +365,9 @@ def test_get_alerts_by_source_ip(client, test_db):
 
     data = response.json()
 
-    assert len(data) == 1
-    assert data[0]["source_ip"] == "192.168.100.1"
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["items"][0]["source_ip"] == "192.168.100.1"
 
 
 def test_get_alerts_by_status_and_severity(client, test_db):
@@ -413,10 +417,11 @@ def test_get_alerts_by_status_and_severity(client, test_db):
 
     data = response.json()
 
-    assert len(data) == 1
-    assert data[0]["status"] == "open"
-    assert data[0]["severity"] == "high"
-    assert data[0]["source_ip"] == "192.168.100.1"
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["items"][0]["status"] == "open"
+    assert data["items"][0]["severity"] == "high"
+    assert data["items"][0]["source_ip"] == "192.168.100.1"
 
 
 def test_get_alerts_invalid_status(client):
@@ -437,3 +442,159 @@ def test_get_alerts_invalid_source_ip(client):
     )
 
     assert response.status_code == 422
+
+
+def test_get_alerts_first_page(client, test_db):
+    db = test_db()
+
+    alerts = [
+        Alert(
+            alert_type="ssh_brute_force",
+            source_ip=f"192.168.100.{i}",
+            severity="high",
+            description=f"SSH brute force attack {i}",
+            event_count=5,
+            status="open"
+        )
+        for i in range(1, 26)
+    ]
+
+    db.add_all(alerts)
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?page=1&page_size=10")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data["items"]) == 10
+    assert data["page"] == 1
+    assert data["page_size"] == 10
+    assert data["total"] == 25
+    assert data["total_pages"] == 3
+
+
+def test_get_alerts_second_page(client, test_db):
+    db = test_db()
+
+    alerts = [
+        Alert(
+            alert_type="ssh_brute_force",
+            source_ip=f"192.168.100.{i}",
+            severity="high",
+            description=f"SSH brute force attack {i}",
+            event_count=5,
+            status="open"
+        )
+        for i in range(1, 26)
+    ]
+
+    db.add_all(alerts)
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?page=2&page_size=10")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data["items"]) == 10
+    assert data["page"] == 2
+    assert data["page_size"] == 10
+    assert data["total"] == 25
+    assert data["total_pages"] == 3
+
+
+def test_get_alerts_last_page(client, test_db):
+    db = test_db()
+
+    alerts = [
+        Alert(
+            alert_type="ssh_brute_force",
+            source_ip=f"192.168.100.{i}",
+            severity="high",
+            description=f"SSH brute force attack {i}",
+            event_count=5,
+            status="open"
+        )
+        for i in range(1, 26)
+    ]
+
+    db.add_all(alerts)
+    db.commit()
+    db.close()
+
+    response = client.get("/api/v1/alerts?page=3&page_size=10")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data["items"]) == 5
+    assert data["page"] == 3
+    assert data["page_size"] == 10
+    assert data["total"] == 25
+    assert data["total_pages"] == 3
+
+
+def test_get_alerts_invalid_page(client):
+    response = client.get(
+        "/api/v1/alerts?page=0"
+    )
+
+    assert response.status_code == 422
+
+
+def test_get_alerts_invalid_page_size(client):
+    response = client.get(
+        "/api/v1/alerts?page_size=101"
+    )
+
+    assert response.status_code == 422
+
+
+def test_get_alerts_empty_database(client):
+    response = client.get("/api/v1/alerts")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["items"] == []
+    assert data["page"] == 1
+    assert data["page_size"] == 20
+    assert data["total"] == 0
+    assert data["total_pages"] == 0
+
+
+def test_get_alerts_nonexistent_page(client, test_db):
+    db = test_db()
+
+    alert = Alert(
+        alert_type="ssh_brute_force",
+        source_ip="192.168.100.1",
+        severity="critical",
+        description="SSH brute force attack",
+        event_count=10,
+        status="open"
+    )
+
+    db.add(alert)
+    db.commit()
+    db.close()
+
+    response = client.get(
+        "/api/v1/alerts?page=5&page_size=10"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["items"] == []
+    assert data["page"] == 5
+    assert data["total"] == 1
+    assert data["total_pages"] == 1

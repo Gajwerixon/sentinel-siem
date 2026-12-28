@@ -9,7 +9,7 @@ from typing import Literal
 from app.database.connection import get_db
 from app.models import SecurityEvent, Alert
 from app.schemas.event import SecurityEvent as SecurityEventSchema
-from app.schemas.alert import AlertUpdate, AlertResponse
+from app.schemas.alert import AlertUpdate, AlertResponse, PaginatedAlertsResponse
 from app.detection.engine import DetectionEngine
 
 # Create FastAPI application
@@ -189,12 +189,14 @@ def update_alert(
     return alert
 
 
-# Get list of all alerts in desc order
-@app.get("/api/v1/alerts", response_model=list[AlertResponse])
+# Get paginated list of alerts in descending order
+@app.get("/api/v1/alerts", response_model=PaginatedAlertsResponse)
 def get_alerts_list(
     alert_status: Literal["open", "acknowledged", "resolved"] | None = Query(default=None, alias="status"),
     severity: Literal["low", "medium", "high", "critical"] | None = Query(default=None),
     source_ip: IPv4Address | IPv6Address | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db)
 ):
     query = db.query(Alert)
@@ -208,11 +210,26 @@ def get_alerts_list(
     if source_ip is not None:
         query = query.filter(Alert.source_ip == str(source_ip))
 
-    return (
+    total = query.count()
+
+    total_pages = (total + page_size - 1) // page_size
+    offset = (page - 1) * page_size
+
+    alerts = (
         query
-        .order_by(Alert.created_at.desc())
+        .order_by(Alert.created_at.desc(), Alert.id.desc())
+        .offset(offset)
+        .limit(page_size)
         .all()
     )
+
+    return {
+        "items": alerts,
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": total_pages
+    }
 
 
 # Get one alert by id

@@ -38,3 +38,11 @@ class AlertUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["open", "acknowledged", "resolved"]
+
+
+class PaginatedAlertsResponse(BaseModel):
+    items: list[AlertResponse]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
