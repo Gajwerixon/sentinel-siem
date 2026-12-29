@@ -1,0 +1,125 @@
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session # Database communication
+
+from app.models import SecurityEvent, Alert
+from app.schemas.event import SecurityEvent as SecurityEventSchema # Input from API
+from app.detection.engine import DetectionEngine
+
+
+detection_engine = DetectionEngine()
+
+
+def process_event(event: SecurityEventSchema, db: Session):
+
+    try:
+        db_event = SecurityEvent(
+            event_type=event.event_type,
+            source_ip=str(event.source_ip) if event.source_ip else None,
+            username=event.username,
+            hostname=event.hostname,
+            severity=event.severity,
+            timestamp=event.timestamp,
+            raw_log=event.raw_log
+        )
+
+        db.add(db_event)
+        db.flush()
+
+        detected_alerts = []
+
+        if (
+            db_event.event_type == "ssh_failed_login"
+            and db_event.source_ip is not None
+        ):
+            window_start = db_event.timestamp - timedelta(seconds=60)
+
+            recent_events = (
+                db.query(SecurityEvent)
+                .filter(
+                    SecurityEvent.source_ip == db_event.source_ip,
+                    SecurityEvent.event_type == "ssh_failed_login",
+                    SecurityEvent.timestamp >= window_start,
+                    SecurityEvent.timestamp <= db_event.timestamp
+                )
+                .order_by(SecurityEvent.timestamp.asc())
+                .all()
+            )
+
+            events_data = [
+                {
+                    "event_type": recent_event.event_type,
+                    "source_ip": recent_event.source_ip,
+                    "username": recent_event.username,
+                    "timestamp": recent_event.timestamp
+                }
+                for recent_event in recent_events
+            ]
+
+            detected_alerts = detection_engine.analyze(events_data)
+
+        # Save detected alerts
+        saved_alerts = []
+
+        for detected_alert in detected_alerts:
+
+            # Check if similar alert already exists
+            deduplication_time = (
+                datetime.now(timezone.utc) - timedelta(seconds=60)
+            )
+
+            existing_alert = (
+                db.query(Alert)
+                .filter(
+                    Alert.alert_type == detected_alert["alert_type"],
+                    Alert.source_ip == detected_alert["source_ip"],
+                    Alert.created_at >= deduplication_time
+                )
+                .first()
+            )
+
+            # Do not create duplicate alert
+            if existing_alert:
+                continue
+
+            # Create new alert
+            db_alert = Alert(
+                alert_type=detected_alert["alert_type"],
+                source_ip=detected_alert["source_ip"],
+                severity=detected_alert["severity"],
+                description=detected_alert["description"],
+                event_count=detected_alert["event_count"]
+            )
+
+            db.add(db_alert)
+            saved_alerts.append(db_alert)
+
+        db.commit()
+
+        db.refresh(db_event)
+
+        for alert in saved_alerts:
+            db.refresh(alert)
+
+        return {
+            "message": "Event stored successfully",
+            "event_id": db_event.id,
+            "event": event.model_dump(mode="json"),
+            "alerts_detected": len(saved_alerts),
+            "alerts": [
+                {
+                    "id": alert.id,
+                    "alert_type": alert.alert_type,
+                    "source_ip": alert.source_ip,
+                    "severity": alert.severity,
+                    "description": alert.description,
+                    "event_count": alert.event_count,
+                    "status": alert.status
+                }
+                for alert in saved_alerts
+            ]
+        }
+
+    except Exception:
+        db.rollback()
+        raise
