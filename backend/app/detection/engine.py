@@ -1,4 +1,5 @@
 from app.detection.rules.ssh_brute_force import detect_ssh_brute_force
+from app.detection.rules.port_scan import detect_port_scan
 
 class DetectionEngine:
 
@@ -6,7 +7,8 @@ class DetectionEngine:
 
         # List of rules
         self.rules = [
-            detect_ssh_brute_force
+            detect_ssh_brute_force,
+            detect_port_scan
         ]
 
     def analyze(self, events: list[dict]) -> list[dict]:
